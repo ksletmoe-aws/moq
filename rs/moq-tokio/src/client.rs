@@ -50,6 +50,8 @@ pub struct Client {
 	connect: Option<Url>,
 	/// The credentials each new connection starts presenting.
 	pub(crate) tokens: Vec<moq_net::auth::Token>,
+	/// The credential each new connection's subscriptions carry.
+	pub(crate) subscribe_token: Option<moq_net::auth::Token>,
 	/// The connect deadline, backoff, and GOAWAY handling each [`Connection`] runs under.
 	pub(crate) policy: moq_net::reconnect::Config,
 	/// Whether dials present an mTLS client certificate, refusing schemes that can't.
@@ -174,6 +176,7 @@ impl Client {
 			versions,
 			connect: config.url,
 			tokens: config.tokens,
+			subscribe_token: None,
 			policy,
 			#[cfg(any(feature = "quic", feature = "websocket", feature = "tcp", feature = "uds"))]
 			client_cert,
@@ -264,6 +267,26 @@ impl Client {
 	/// Defaults to true. Each clone can choose its own reconnect policy.
 	pub fn with_reconnect(mut self, reconnect: bool) -> Self {
 		self.policy.once = !reconnect;
+		self
+	}
+
+	/// Present `tokens` on each connection this clone opens, in place of
+	/// [`connect.tokens`](crate::connect::Config::tokens). The first is the connection
+	/// credential. Replace a live connection's through `Connection::tokens`.
+	pub fn with_tokens(mut self, tokens: Vec<moq_net::auth::Token>) -> Self {
+		self.tokens = tokens;
+		self
+	}
+
+	/// Name a credential every subscription of each connection this clone opens carries,
+	/// apart from the connection credential; see [`moq_net::auth::Handle::set_subscribe_auth`].
+	///
+	/// On moq-transport it rides each SUBSCRIBE, standalone FETCH, and TRACK_STATUS as its
+	/// `AUTHORIZATION TOKEN`. Renew a connection's through `Connection::auth`: add the new
+	/// token, then name it with `set_subscribe_auth`, and each live subscription that carried
+	/// the old one renews. `None`, the default, sends no token.
+	pub fn with_subscribe_token(mut self, token: Option<moq_net::auth::Token>) -> Self {
+		self.subscribe_token = token;
 		self
 	}
 
